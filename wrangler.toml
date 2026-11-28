@@ -1,0 +1,4 @@
+name = "btw-route-engine"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
