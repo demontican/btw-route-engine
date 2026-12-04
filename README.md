@@ -61,7 +61,7 @@ BTW(By The Way)의 경유 계산 엔진 MCP 서버입니다. 카카오톡 선물
 | TS3 상한 변경 | `plan_week {"dataset":"demo","settings":{"dailyCapMinutes":20}}` | 배치 3장 유지, 하루 20분 이하 |
 | TS4 소진 불가 | `settle_unusable {"dataset":"demo"}` | 영화 관람권은 연장 (손해 0원) |
 | TS5 재실행 | TS1을 새 연결에서 3회 | 세 번 모두 같은 계획 ID |
-| TS6 확인 후 실행 | TS1 결과의 `calendarDrafts` | 엔진은 등록하지 않습니다. 에이전트가 사용자 확인 후 톡캘린더 CreateEvent에 넣습니다 |
+| TS6 확인 후 실행 | TS1 결과의 `calendarDrafts` | 엔진은 등록하지 않습니다. 지금 빌더 배포본은 초안만 보여 주고, 카카오 MCP가 열리면 사용자 확인 후 톡캘린더 CreateEvent에 넣습니다 |
 | TS7 예외 입력 | `plan_week {"dataset":"demo_no_events"}` / `{"dataset":"demo_empty_giftbox"}` | 집 앞 편의점 안내 / "선물함에 쓸 교환권이 없어요" |
 
 ## 실계정 모드
