@@ -5,8 +5,9 @@ BTW(By The Way)의 경유 계산 엔진 MCP 서버입니다. 카카오톡 선물
 경유지는 LLM이 고르지 않습니다. 이 서버의 순수 함수가 정해진 규칙으로 계산하므로, 같은 입력이면 언제 실행해도 같은 계획과 같은 계획 ID가 나옵니다. LLM은 결과를 설명만 합니다.
 
 - 전송: MCP Streamable HTTP, 상태 없음
-- 인증: 없음. 엔진은 계산만 하고 아무것도 저장하지 않습니다.
-- 엔드포인트: `https://btw-route-engine.btw-route-engine.workers.dev/mcp`
+- 인증: 없음. 주간 도구는 계산만 하고 아무것도 저장하지 않습니다. 하루 경로 도구(`plan_day_route`)만 지도 링크를 위해 계획을 24시간 저장합니다(아래 "하루 경로 + 지도·노선도").
+- 엔드포인트(운영): `https://btw-route-engine.btw-route-engine.workers.dev/mcp` — 주간 도구 5개 + 하루 경로 도구 2개 + `/map/` (2026-12-08 배포)
+- 엔드포인트(개발판): `https://btw-route-engine-dev.btw-route-engine.workers.dev/mcp` — 운영과 같은 코드를 먼저 시험하는 곳
 
 ## 바로 써 보기 (카카오 계정 없이)
 
@@ -74,13 +75,66 @@ BTW(By The Way)의 경유 계산 엔진 MCP 서버입니다. 카카오톡 선물
 4. 교환권 브랜드마다 카카오맵 SearchPlaceByKeywordOpen으로 찾은 매장을 `stores`에 넣습니다(`brand`, `category`, `area` 포함).
 5. 집 좌표를 `home`에, 회사와 근무 시간을 `office`에 넣습니다.
 
+## 하루 경로 + 지도·노선도
+
+"지금 판교역인데 1시 40분까지 홍익대 수업, 3시에 끝나고 4시 반에 강남역에서 친구 만나. 쿠폰 쓸 데 끼워 줘" 같은 하루 이동을 계산합니다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `search_places` | 장소 이름 → 후보(이름·주소·좌표·출처). '홍대'처럼 여러 곳이면 홍대입구역·홍익대학교를 모두 돌려줍니다 |
+| `plan_day_route` | 현재 위치 → 정해진 장소들(순서대로) → 마지막 장소에서 끝. 직행 경로와 쿠폰 매장 경유 경로를 같은 길찾기로 비교하고, 경유를 넣은 뒤 전체 일정을 다시 검사합니다. 요약 + 구조화 계획 + `mapUrl`을 돌려줍니다 |
+
+규칙
+
+- 현재 위치는 집이 아닙니다. 마지막 장소 뒤에 귀가 구간을 붙이지 않습니다.
+- 빠진 시각·장소, 여러 곳을 가리키는 장소 이름은 `status: "needs_input"`과 질문·후보로 돌려줍니다. 추측해서 채우지 않습니다.
+- 원래 일정이 이미 불가능하면 `status: "base_infeasible"`로 그 사실을 먼저 알리고 경유를 넣지 않습니다.
+- 추가 이동(분)과 매장 체류(분)를 따로 셉니다. 추가 이동 = (출발→매장) + (매장→도착) − (출발→도착), 모두 같은 경로 결과의 시간입니다. 합계는 `settings.maxExtraMinutes`(기본 15분) 이하, 체류는 `dwellMinutes`(기본 5분).
+- 만료된 쿠폰은 뺍니다. 같은 브랜드라도 지점의 쿠폰 사용·영업시간이 확인되지 않았으면 "확인 필요"로 표시합니다. 쿠폰 사용 조건 문구는 엔진이 판단하지 않고 그대로 보여 줍니다.
+- 데이터마다 출처(`source.origin`: user, demo, demo_gazetteer, tmap, line_data, estimate, server_clock)를 붙입니다.
+
+경로(길찾기)
+
+| `routing` | 동작 |
+|---|---|
+| `auto`(기본) | 서버에 `TMAP_APP_KEY`가 있으면 TMAP, 없으면 `lines` |
+| `lines` | 노선 데이터 근사 경로. OSM 노선 관계(역 순서·선로 모양)와 서울교통공사 환승 소요시간 CSV로 만든 `src/day/data/line-graph.json` 위에서 최단 시간 탐색. 탄 노선·환승역·환승 순서는 데이터에 있는 그대로이고, 지도 선은 실제 선로 모양입니다. 역간 주행 시간은 공개 데이터가 없어 **가정**(정거장당 2분 + 대기 3분), 환승은 CSV 값(없으면 5분 가정), 역 접근·환승 도보는 직선 × 1.25 ÷ 분당 80m 추정. 구간마다 `timeKind`(provider/data/assumed/estimate)와 `geometryKind`(provider/track/straight_estimate)를 붙여 무엇이 가정인지 표시합니다. 1.5km 안에 역이 없으면 `no_route` 오류 |
+| `estimate` | 직선거리 추정(선택해야만 씀). 도보 = 직선 × 1.25 ÷ 분당 80m, 대중교통 = 12분 + km당 3분. 지도 선도 두 점을 이은 추정선으로 표시합니다 |
+| `tmap` | TMAP 보행자 경로안내(`POST /tmap/routes/pedestrian?version=1`)와 대중교통(`POST /transit/routes`). 키가 없거나 호출이 실패하면 추정으로 바꿔치기하지 않고 오류를 돌려줍니다 |
+
+TMAP 소요시간은 조회 시점 기준입니다(대중교통 API의 `searchDttm`은 그 시각에 노선이 운행하는지만 알려 줍니다). 그래서 출발 시각의 확정 소요시간으로 표시하지 않고, 결과에 "TMAP 조회 시점 기준"을 붙입니다.
+
+지도 링크와 저장
+
+- `plan_day_route`는 계획을 Cloudflare KV(`PLANS`)에 24시간 저장하고 `.../map/?plan=<토큰>`을 돌려줍니다. 토큰은 128비트 무작위 값이고 URL에는 토큰만 들어갑니다(일정·위치·쿠폰·계획 ID 없음). 결정적인 계획 ID는 접근 권한으로 쓰지 않습니다.
+- 지도에서 매장을 빼면 `POST /api/plans/<토큰>/recompute`로 같은 입력·같은 길찾기로 다시 계산해 같은 토큰에 저장합니다. 만료 시각은 늘어나지 않습니다.
+- KV 바인딩이 없으면 메모리에 두고 결과에 그 사실을 표시합니다(로컬 테스트용).
+- 바코드·쿠폰 번호는 받지 않습니다. 서버는 개인 데이터를 로그에 남기지 않습니다. 지도 페이지가 부르는 외부 리소스는 OpenFreeMap 지도 타일뿐이고(CSP로 그 주소만 허용), 타일 요청에는 일정·토큰·쿠폰이 들어가지 않지만, 타일 좌표로 지금 보고 있는 지도 영역은 OpenFreeMap에 드러납니다. `Referrer-Policy: no-referrer`로 토큰이 새지 않게 합니다.
+
+지도(`/map/`)
+
+- **지도 보기**: MapLibre GL + OpenFreeMap(positron) 벡터 타일, 실제 좌표. 한국어 지명, 확대하면 건물이 3D로 올라옵니다. 타일은 외부(`tiles.openfreemap.org`)에서 받고, 지도 오른쪽 아래에 © OpenFreeMap · © OpenMapTiles · © OpenStreetMap 출처를 표시합니다. 브라우저 지도 키는 필요 없습니다. 타일을 못 받으면 배경 없이 경로만 그리고 그 사실을 표시합니다.
+- **노선도 보기**: 같은 계획을 45°/수평 선으로 줄인 약식 노선도(SVG). "약식 · 거리·방향 무시"를 표시합니다. 지도↔노선도를 바꿔도 계획과 선택한 매장은 그대로입니다. WebGL이 없으면 노선도로 시작합니다.
+- 노선색은 각 노선 고유색, 도보는 점선, 추정 구간은 회색 짧은 점선. 상단 바에 현재위치 → 장소들, 데스크톱은 옆 패널·모바일은 끌어 올리는 아래 시트.
+- 쿠폰 카드: 쿠폰·매장·들르는 시각·추가 이동·체류·만료·추천 이유. 카드↔지도 핀↔노선도 역 선택이 연동되고, 매장을 빼면 다시 계산해 바뀐 도착 시각을 알려 줍니다.
+- 상태 배지로 경로 출처를 구분합니다: 실제 API 경로(TMAP) / 노선 데이터 근사 / 직선 추정 / 데모 쿠폰 / 실패·누락.
+- 전체 보기, 재생/일시정지(경로 위 이동, 현재 노선 표시).
+
 ## 개발
 
 ```
 npm install
-npm test            # 엔진 규칙 + MCP 프로토콜 테스트
-npm run typecheck
-npm run dev         # http://127.0.0.1:8787/mcp
-npm run smoke -- http://127.0.0.1:8787/mcp
-npm run deploy      # Cloudflare Workers (wrangler login 필요)
+npm test            # 엔진 규칙 + MCP 프로토콜 + 하루 경로/TMAP 어댑터(가짜 응답)/지도 링크 테스트
+npm run typecheck   # 서버 + 지도 앱
+npm run map:build   # 지도 앱 → public/map/
+npm run dev         # 운영 설정 그대로: http://127.0.0.1:8787/mcp
+npm run dev:day     # 개발판: 지도 빌드 + wrangler dev --env dev (KV는 로컬 시뮬레이션)
+npm run day:smoke -- http://127.0.0.1:8787/mcp   # plan_day_route 예시를 부르고 지도 링크 출력
+npm run data:osm    # OSM 노선 관계 다시 받기(Overpass, data/raw/osm_rail_routes.json)
+npm run data:lines  # line-graph.json 다시 만들기(OSM + 환승 CSV)
+npm run smoke -- http://127.0.0.1:8787/mcp       # plan_week 계획 ID 확인
+npm run deploy      # 운영 Worker (지도 빌드 후 배포, KV PLANS 포함)
+npm run deploy:dev  # 개발 Worker btw-route-engine-dev (KV id가 없으면 첫 배포 때 wrangler가 만들어 줌, 화면 안내를 따름)
 ```
+
+비밀 값은 `.dev.vars.example`을 `.dev.vars`로 복사해 넣고(로컬), 배포한 Worker에는 `npx wrangler secret put TMAP_APP_KEY`(운영) 또는 `--env dev`(개발)로 넣습니다.

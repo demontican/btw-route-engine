@@ -1,4 +1,8 @@
-/** btw-route-engine MCP 서버: 도구 5개를 등록한다. 모든 도구는 읽기 전용이고, 같은 입력이면 같은 결과를 낸다. */
+/**
+ * btw-route-engine MCP 서버.
+ * - 주간 도구 5개(plan_week 등): 읽기 전용, 같은 입력이면 같은 결과. 예전과 동작이 같다.
+ * - 하루 도구 2개(search_places, plan_day_route): 현재 위치에서 출발해 마지막 장소에서 끝나는 하루 동선에 쿠폰 매장 경유를 넣고 3D 지도 링크를 만든다.
+ */
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { normalizeGifts } from "./engine/normalize.js";
@@ -10,6 +14,10 @@ import { demoData } from "./engine/demo.js";
 import { shortDate } from "./engine/time.js";
 import { won } from "./engine/text.js";
 import type { Store } from "./engine/types.js";
+import { PlanDayArgs } from "./day/inputs.js";
+import { searchPlaces } from "./day/places.js";
+import { RoutingError } from "./day/routing.js";
+import { runDayPlan, type DayContext } from "./day/service.js";
 import {
   asSegments,
   DatasetSchema,
@@ -40,7 +48,17 @@ function reply(summary: string, data: Record<string, unknown>) {
   };
 }
 
-export function createServer(): McpServer {
+/** plan_day_route는 지도 링크용 저장(24시간)을 하고, TMAP 키가 있으면 외부 API를 부른다. */
+const DAY_TOOL = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
+const SEARCH_TOOL = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
+
+function errorReply(message: string, data: Record<string, unknown>) {
+  return { content: [{ type: "text" as const, text: message }], structuredContent: data, isError: true };
+}
+
+const DEFAULT_CTX: DayContext = { env: {}, origin: "http://localhost:8787" };
+
+export function createServer(ctx: DayContext = DEFAULT_CTX): McpServer {
   const server = new McpServer(
     { name: "btw-route-engine", version: ENGINE_VERSION },
     {
@@ -48,7 +66,9 @@ export function createServer(): McpServer {
         "BTW 경유 계산 엔진. 받은 교환권을 일정 동선 위 경유지로 배정한다. 보통은 plan_week 하나로 충분하다. " +
         "시연·심사는 dataset: \"demo\"로 부르면 카카오 계정 없이 같은 결과가 나온다. " +
         "실계정은 선물하기 CheckGiftBox 결과(gifts), 톡캘린더 일정(events, 좌표 포함), 카카오맵에서 찾은 매장(stores), 집 좌표(home), 오늘 날짜(today)를 넣는다. " +
-        "엔진 결과(배정·우회 분·계획 ID)는 바꾸지 말고 그대로 설명한다. 톡캘린더 등록·메시지 전송은 사용자가 확인한 뒤 calendarDrafts로 한다."
+        "엔진 결과(배정·우회 분·계획 ID)는 바꾸지 말고 그대로 설명한다. 톡캘린더 등록·메시지 전송은 사용자가 확인한 뒤 calendarDrafts로 한다. " +
+        "사용자가 '지금 여기서 출발해 A, B에 가야 하는데 쿠폰 쓸 곳 끼워 줘'처럼 하루 이동을 말하면 plan_day_route를 쓴다. " +
+        "현재 위치는 집이 아니고, 마지막 장소에서 끝난다. 시각·장소가 빠지거나 장소 이름이 여러 곳을 가리키면 status: needs_input의 질문을 사용자에게 그대로 묻고 추측해 채우지 않는다."
     }
   );
 
@@ -207,6 +227,69 @@ export function createServer(): McpServer {
       }
       const text = settlements.length ? settlements.map((s) => s.message).join("\n") : "따로 처리할 교환권이 없어요.";
       return reply(text, { settlements });
+    }
+  );
+
+  server.registerTool(
+    "search_places",
+    {
+      title: "장소 찾기",
+      description:
+        "장소 이름으로 후보(이름·주소·좌표·출처)를 찾는다. TMAP 키가 있으면 TMAP POI 검색, 없으면 서울 주요 역·학교 데모 목록(좌표는 근사치). " +
+        "'홍대'처럼 여러 곳(홍대입구역, 홍익대학교)을 가리키면 후보를 모두 돌려주므로 사용자에게 고르게 한다. 고른 후보의 id·name·lat·lng를 plan_day_route에 그대로 넣는다.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(60).describe("장소 이름"),
+        near: z.object({ lat: z.number(), lng: z.number() }).optional().describe("이 근처를 우선"),
+        limit: z.number().int().min(1).max(10).default(5)
+      }),
+      annotations: SEARCH_TOOL
+    },
+    async ({ query, near, limit }) => {
+      const key = ctx.env.TMAP_APP_KEY?.trim();
+      try {
+        const r = await searchPlaces(query, { limit, ...(near ? { near } : {}), ...(key ? { tmapAppKey: key } : {}), ...(ctx.fetch ? { fetch: ctx.fetch } : {}) });
+        const lines = r.candidates.length
+          ? [`'${query}' 후보 ${r.candidates.length}곳 (출처: ${r.source.label})`, ...r.candidates.map((c) => `- ${c.name}${c.address ? ` · ${c.address}` : ""} (${c.matchedBy})`)]
+          : [`'${query}'을(를) 찾지 못했어요. 다른 이름이나 좌표로 알려 주세요. (출처: ${r.source.label})`];
+        return reply(lines.join("\n"), { query, candidates: r.candidates, source: r.source });
+      } catch (e) {
+        if (e instanceof RoutingError) return errorReply(`장소 검색에 실패했어요: ${e.message}`, { error: e.code, message: e.message });
+        throw e;
+      }
+    }
+  );
+
+  server.registerTool(
+    "plan_day_route",
+    {
+      title: "하루 경로 + 쿠폰 경유",
+      description:
+        "현재 위치에서 출발해 정해진 장소들을 순서대로 들르고 마지막 장소에서 끝나는 하루 경로를 계산하고, 추가 이동 허용 시간 안에서 쿠폰 쓸 매장 경유를 넣는다. " +
+        "직행과 경유를 같은 길찾기 방식으로 비교하고, 경유를 넣은 뒤 전체 일정(도착 제한·출발 시각·영업시간)을 다시 검사한다. 원래 일정이 이미 불가능하면 status: base_infeasible로 먼저 알린다. " +
+        "빠진 시각·장소, 여러 곳을 가리키는 장소 이름은 status: needs_input과 질문으로 돌려준다(추측하지 않음). " +
+        "결과 summary 끝의 [지도에서 보기] 링크를 사용자에게 꼭 보여 준다. 링크는 24시간 뒤 만료된다. " +
+        "예: {\"dataset\":\"demo_day\",\"date\":\"2026-12-10\",\"departAt\":\"12:10\",\"origin\":{\"query\":\"판교역\"},\"stops\":[{\"place\":{\"query\":\"홍익대학교\"},\"label\":\"수업\",\"arriveBy\":\"13:00\",\"leaveAt\":\"15:00\"},{\"place\":{\"query\":\"강남역\"},\"label\":\"친구 약속\",\"arriveBy\":\"16:30\"}]}",
+      inputSchema: z.object(PlanDayArgs),
+      annotations: DAY_TOOL
+    },
+    async (args) => {
+      try {
+        const r = await runDayPlan(args, ctx);
+        if (r.status === "needs_input") return reply(r.summary, r as unknown as Record<string, unknown>);
+        return reply(r.summary, {
+          status: r.plan.status,
+          mapUrl: r.mapUrl,
+          expiresAt: r.expiresAt,
+          storage: r.storage,
+          warnings: r.warnings,
+          plan: r.plan
+        });
+      } catch (e) {
+        if (e instanceof RoutingError) {
+          return errorReply(`경로를 계산하지 못했어요(${e.code}): ${e.message} 결과를 지어내지 않고 여기서 멈춥니다.`, { error: e.code, message: e.message });
+        }
+        throw e;
+      }
     }
   );
 

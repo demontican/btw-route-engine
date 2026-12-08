@@ -3,3 +3,6 @@ node_modules/
 dist/
 .dev.vars
 *.log
+
+# 지도 앱 빌드 결과(npm run map:build)
+public/map/

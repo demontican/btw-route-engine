@@ -1,0 +1,9 @@
+# 로컬 개발용 비밀 값. 이 파일을 .dev.vars로 복사해 값을 넣는다(.dev.vars는 git에 올리지 않는다).
+# 배포한 Worker에는 `npx wrangler secret put TMAP_APP_KEY --env dev`로 넣는다.
+#
+# TMAP(SK open API) 앱 키. 비우면 노선 데이터 근사 경로(routing "lines")를 쓴다.
+# 서버에서만 쓰는 키다. 브라우저 지도에는 키가 필요 없다(OpenFreeMap 공개 타일, 키 없음).
+TMAP_APP_KEY=
+#
+# 지도 링크의 기준 주소(선택). 비우면 요청 받은 주소를 쓴다.
+# PUBLIC_BASE_URL=https://btw-route-engine-dev.<계정>.workers.dev

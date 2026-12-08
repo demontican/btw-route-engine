@@ -5,11 +5,19 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p map",
     "test": "tsx --test test/*.test.ts",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "smoke": "tsx scripts/smoke.ts"
+    "deploy": "npm run map:build && wrangler deploy",
+    "smoke": "tsx scripts/smoke.ts",
+    "map:build": "vite build --config map/vite.config.ts",
+    "map:dev": "vite --config map/vite.config.ts",
+    "dev:day": "npm run map:build && wrangler dev --env dev",
+    "day:demo": "tsx scripts/day-demo.ts",
+    "day:smoke": "tsx scripts/day-smoke.ts",
+    "deploy:dev": "npm run map:build && wrangler deploy --env dev",
+    "data:osm": "tsx scripts/fetch-osm-rail.ts",
+    "data:lines": "tsx scripts/build-line-graph.ts"
   },
   "engines": {
     "node": ">=20.3"
@@ -22,8 +30,10 @@
     "@cloudflare/workers-types": "^5.20261128.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^24.0.0",
+    "maplibre-gl": "^5.24.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
+    "vite": "^8.4.2",
     "wrangler": "^4.169.0"
   },
   "allowScripts": {

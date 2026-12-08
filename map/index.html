@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <!-- 배경 지도 타일·글꼴만 OpenFreeMap에서 받는다. 계획 데이터는 같은 서버(/api)에서만. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>BTW 하루 경로</title>
+  </head>
+  <body>
+    <div id="app" class="is-loading">
+      <header id="routebar" aria-label="오늘 일정">
+        <div class="rb-date" id="rbDate"></div>
+        <ol class="rb-steps" id="rbSteps"></ol>
+      </header>
+
+      <main id="stage">
+        <div id="map" class="view" aria-label="실제 지도 위 경로. 같은 내용이 목록에도 있습니다."></div>
+        <div id="schematic" class="view" hidden></div>
+
+        <div class="status" id="status" aria-live="polite"></div>
+
+        <div class="controls" role="toolbar" aria-label="지도 조작">
+          <div class="seg" role="radiogroup" aria-label="보기 방식">
+            <button type="button" role="radio" aria-checked="true" data-view="map">지도</button>
+            <button type="button" role="radio" aria-checked="false" data-view="schematic">노선도</button>
+          </div>
+          <button type="button" id="fitBtn" class="ctl" aria-label="전체 경로 보기" title="전체 경로 보기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>전체</span>
+          </button>
+        </div>
+
+        <div class="player" id="player" hidden>
+          <button type="button" id="playBtn" class="ctl round" aria-label="경로 재생">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="i-play"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+          </button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="재생 위치(시각)" />
+          <output id="clock">--:--</output>
+        </div>
+      </main>
+
+      <aside id="panel" aria-label="계획 내용">
+        <button type="button" class="sheet-handle" id="sheetHandle" aria-expanded="false" aria-controls="panelBody">
+          <span class="grip" aria-hidden="true"></span><span class="sr">목록 펼치기</span>
+        </button>
+        <div id="panelBody">
+          <div class="state" id="state" role="status" aria-live="polite">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>계획을 불러오는 중…</p>
+          </div>
+          <div id="content" hidden></div>
+        </div>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

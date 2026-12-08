@@ -2,3 +2,16 @@ name = "btw-route-engine"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+# 운영 Worker: 주간 도구 + 하루 경로(plan_day_route) + 지도·노선도(/map/). 배포: npm run deploy
+# - PLANS: 지도 링크용 계획 저장(24시간 TTL). id가 없으면 첫 배포 때 wrangler가 새 KV를 만든다.
+# - TMAP_APP_KEY: 비밀 값(선택). 없으면 노선 데이터 근사 경로. `npx wrangler secret put TMAP_APP_KEY`로 넣는다(파일에 쓰지 않는다).
+assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
+kv_namespaces = [{ binding = "PLANS" }]
+
+# ---------------------------------------------------------------------------
+# 개발용 Worker: 운영에 내기 전에 먼저 시험한다. 배포: npm run deploy:dev
+# ---------------------------------------------------------------------------
+[env.dev]
+name = "btw-route-engine-dev"
+assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
+kv_namespaces = [{ binding = "PLANS" }]

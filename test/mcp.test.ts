@@ -15,11 +15,26 @@ async function connect(): Promise<Client> {
 
 type ToolResult = { isError?: boolean; content: { type: string; text?: string }[]; structuredContent?: Record<string, unknown> };
 
-test("도구 5개가 읽기 전용으로 등록되어 있다", async () => {
+const WEEK_TOOLS = ["build_day_route", "normalize_gifts", "optimize_detours", "plan_week", "settle_unusable"];
+
+test("주간 도구 5개는 그대로 읽기 전용, 하루 도구 2개가 추가로 등록되어 있다", async () => {
   const client = await connect();
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["build_day_route", "normalize_gifts", "optimize_detours", "plan_week", "settle_unusable"]);
-  assert.ok(tools.every((t) => t.annotations?.readOnlyHint === true));
+  assert.deepEqual(tools.map((t) => t.name).sort(), [...WEEK_TOOLS, "plan_day_route", "search_places"].sort());
+  assert.ok(tools.filter((t) => WEEK_TOOLS.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true));
+  const search = tools.find((t) => t.name === "search_places")!;
+  assert.equal(search.annotations?.readOnlyHint, true);
+  // plan_day_route는 지도 링크용으로 24시간 저장하므로 읽기 전용이라고 표시하지 않는다
+  const day = tools.find((t) => t.name === "plan_day_route")!;
+  assert.equal(day.annotations?.readOnlyHint, false);
+  assert.equal(day.annotations?.destructiveHint, false);
+  await client.close();
+});
+
+test("plan_week 데모 계획 ID는 예전과 같다(e4b71250)", async () => {
+  const client = await connect();
+  const r = (await client.callTool({ name: "plan_week", arguments: { dataset: "demo" } })) as ToolResult;
+  assert.equal(r.structuredContent?.planId, "e4b71250");
   await client.close();
 });
 
