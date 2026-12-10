@@ -5,9 +5,18 @@ BTW(By The Way)의 경유 계산 엔진 MCP 서버입니다. 카카오톡 선물
 경유지는 LLM이 고르지 않습니다. 이 서버의 순수 함수가 정해진 규칙으로 계산하므로, 같은 입력이면 언제 실행해도 같은 계획과 같은 계획 ID가 나옵니다. LLM은 결과를 설명만 합니다.
 
 - 전송: MCP Streamable HTTP, 상태 없음
-- 인증: 없음. 주간 도구는 계산만 하고 아무것도 저장하지 않습니다. 하루 경로 도구(`plan_day_route`)만 지도 링크를 위해 계획을 24시간 저장합니다(아래 "하루 경로 + 지도·노선도").
-- 엔드포인트(운영): `https://btw-route-engine.btw-route-engine.workers.dev/mcp` — 주간 도구 5개 + 하루 경로 도구 2개 + `/map/` (2026-12-08 배포)
-- 엔드포인트(개발판): `https://btw-route-engine-dev.btw-route-engine.workers.dev/mcp` — 운영과 같은 코드를 먼저 시험하는 곳
+- 인증: 공개 재현 서버는 인증 없이 부를 수 있습니다. 주간 도구는 계산만 하고 아무것도 저장하지 않습니다.
+
+## 공모전 제출본 (2026-12-11)
+
+| 무엇 | 내용 |
+|---|---|
+| 제출한 에이전트 | Be My Agent 빌더 「BTW By The Way」 릴리스 **v1.2** (검수 통과·운영 중) |
+| 에이전트가 쓰는 MCP 서버 | Be My Agent MCP Server 「BTW 경유 계산 엔진」 릴리스 v1.1: 이 저장소 `main`(커밋 `63993b9`)을 `Dockerfile`로 빌드해 플랫폼 안에서 운영. 바깥 호출·저장 없음, 하루 경로는 답변 안 "탈 노선"으로 돌려줌. 호출에는 플랫폼 API 키가 필요 |
+| 공개 재현 서버 | `https://btw-route-engine.btw-route-engine.workers.dev/mcp` (인증 없음). 같은 계산 엔진이라 `plan_week` 데모 → `e4b71250`, `plan_day_route` 하루 데모 → `60c8ddb6`. 여기서만 지도·노선도 **개발판 미리보기** 링크가 열리고, 그 때문에 하루 계획을 Cloudflare KV에 24시간 둡니다(아래 "하루 경로 + 지도·노선도") |
+| 개발판 | `https://btw-route-engine-dev.btw-route-engine.workers.dev/mcp`: 새 코드를 먼저 시험하는 곳 |
+| 테스트 | `npm test` 60개 통과 |
+| 시나리오 | 아래 "테스트 시나리오" TS1~TS8, 기획서 4-2와 같음 |
 
 ## 바로 써 보기 (카카오 계정 없이)
 
