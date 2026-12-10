@@ -14,6 +14,11 @@ export interface DayEnv {
   TMAP_APP_KEY?: string;
   /** 지도 링크의 기준 주소. 없으면 요청 주소의 origin */
   PUBLIC_BASE_URL?: string;
+  /**
+   * "off"면 지도 링크를 만들지 않고 계획을 어디에도 저장하지 않는다(답변 안 글자 노선만).
+   * Be My Agent 플랫폼 안 컨테이너(src/node.ts)는 PUBLIC_BASE_URL을 넣지 않으면 off로 뜬다.
+   */
+  MAP_LINKS?: "on" | "off";
 }
 
 export interface DayContext {
@@ -50,7 +55,8 @@ export function mapUrlOf(ctx: DayContext, token: string): string {
 
 export type DayRunResult =
   | (NeedsInput & { summary: string })
-  | { status: "planned"; plan: DayPlan; token: string; mapUrl: string; expiresAt: string; storage: "kv" | "memory"; warnings: string[]; summary: string };
+  | { status: "planned"; plan: DayPlan; token: string; mapUrl: string; expiresAt: string; storage: "kv" | "memory"; warnings: string[]; summary: string }
+  | { status: "planned"; plan: DayPlan; token?: undefined; mapUrl?: undefined; expiresAt?: undefined; storage: "none"; warnings: string[]; summary: string };
 
 function kstLabel(iso: string): string {
   const k = kstNow(new Date(iso));
@@ -68,6 +74,9 @@ export async function runDayPlan(args: PlanDayArgsT, ctx: DayContext): Promise<D
   }
   const provider = providerFor(args.routing, ctx);
   const plan = await planDay(resolved.input, provider);
+  if (ctx.env.MAP_LINKS === "off") {
+    return { status: "planned", plan, storage: "none", warnings: resolved.warnings, summary: plan.summary };
+  }
   const { kv, kind } = kvOf(ctx);
   const { token, expiresAt } = await savePlan(kv, { routing: args.routing, input: resolved.input, plan }, { now });
   const mapUrl = mapUrlOf(ctx, token);

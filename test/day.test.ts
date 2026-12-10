@@ -445,3 +445,30 @@ test("search_places 도구: 키 없이 데모 목록에서 후보와 출처를 �
   assert.ok(sc.candidates.every((c) => c.source.origin === "demo_gazetteer"));
   await client.close();
 });
+
+/* ---------- 플랫폼 안 컨테이너(src/node.ts): 지도 링크 끔 ---------- */
+
+test("MAP_LINKS=off: 지도 링크·저장 없이 글자 노선만 준다(같은 계획 ID)", async () => {
+  const before = await runDayPlan(baseArgs({ routing: "lines" }), { env: {}, origin: BASE });
+  const puts: string[] = [];
+  const kv = { get: (k: string) => memoryKV.get(k), put: async (k: string) => void puts.push(k) };
+  const r = await runDayPlan(baseArgs({ routing: "lines" }), { env: { MAP_LINKS: "off", PLANS: kv }, origin: BASE });
+  if (r.status !== "planned" || before.status !== "planned") throw new Error("planned expected");
+  assert.equal(r.storage, "none");
+  assert.equal(r.mapUrl, undefined);
+  assert.equal(puts.length, 0);
+  assert.ok(!/지도에서 보기|map\/\?plan=|저장소\(KV\)/.test(r.summary));
+  assert.equal(r.plan.planId, before.plan.planId);
+  assert.match(r.summary, /탈 노선:\n- .+에서 .+ → .+ 하차/);
+});
+
+test("MAP_LINKS=off: MCP 도구 결과에도 지도 링크가 없다", async () => {
+  const client = await connect({ MAP_LINKS: "off" });
+  const r = (await client.callTool({ name: "plan_day_route", arguments: { ...baseArgs(), routing: "lines" } as unknown as Record<string, unknown> })) as ToolResult;
+  assert.ok(!r.isError, JSON.stringify(r.content));
+  const sc = r.structuredContent as { storage: string; mapUrl?: string };
+  assert.equal(sc.storage, "none");
+  assert.equal(sc.mapUrl, undefined);
+  assert.ok(!/지도에서 보기|\/map\//.test(r.content[0].text ?? ""));
+  await client.close();
+});

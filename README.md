@@ -121,6 +121,28 @@ TMAP 소요시간은 조회 시점 기준입니다(대중교통 API의 `searchDt
 - 상태 배지로 경로 출처를 구분합니다: 실제 API 경로(TMAP) / 노선 데이터 근사 / 직선 추정 / 데모 쿠폰 / 실패·누락.
 - 전체 보기, 재생/일시정지(경로 위 이동, 현재 노선 표시).
 
+## Be My Agent 플랫폼 안에서 띄우기 (Git 소스 빌드)
+
+빌더의 「외부 MCP 연결」은 사용자 입력이 플랫폼 밖(Cloudflare)으로 나가서 검수에서 반려됐습니다(2026-12-09). 그래서 같은 서버를 플랫폼 안 컨테이너로 띄울 수 있게 `Dockerfile`과 Node 진입점(`src/node.ts`)을 두었습니다.
+
+| 항목 | 값 |
+|---|---|
+| 등록 방식 | 리소스 → MCP Server → MCP Server 생성 → **Git 소스 빌드** |
+| Git URL · 브랜치 · Dockerfile | 이 저장소 · `main` · `Dockerfile` (공개 저장소라 토큰 불필요) |
+| 컨테이너 포트 | 8000 (비워 두면 8000) |
+| MCP 주소 | `/mcp` (Streamable HTTP), 상태 확인 `/healthz` |
+| 바깥 호출 | 없음. 경로는 이미지 안 노선 데이터 근사, `TMAP_APP_KEY`를 읽지 않음 |
+| 지도 링크 | 기본 **꺼짐**: 계획을 어디에도 저장하지 않고, 답변 안 "탈 노선"(타는 역·환승역·내리는 역)만 줌 |
+| 지도 켜기(선택) | 환경 변수 `PUBLIC_BASE_URL`에 이 컨테이너가 브라우저에서 열리는 주소를 넣으면 `/map/`·`/api/plans`가 열리고 계획은 컨테이너 메모리에만 24시간 |
+
+로컬에서 컨테이너와 같은 방식으로 확인:
+
+```
+npm run map:build && npm run build:node   # dist/server.mjs
+npm run start:node                        # http://localhost:8000/mcp (BTW_PORT로 포트 변경)
+npx tsx scripts/node-smoke.ts http://localhost:8000   # 도구 7개, e4b71250, 60c8ddb6, 지도 링크 없음 확인
+```
+
 ## 개발
 
 ```

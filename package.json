@@ -5,7 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p map",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p map",
     "test": "tsx --test test/*.test.ts",
     "dev": "wrangler dev",
     "deploy": "npm run map:build && wrangler deploy",
@@ -17,7 +17,9 @@
     "day:smoke": "tsx scripts/day-smoke.ts",
     "deploy:dev": "npm run map:build && wrangler deploy --env dev",
     "data:osm": "tsx scripts/fetch-osm-rail.ts",
-    "data:lines": "tsx scripts/build-line-graph.ts"
+    "data:lines": "tsx scripts/build-line-graph.ts",
+    "build:node": "esbuild src/node.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs",
+    "start:node": "node dist/server.mjs"
   },
   "engines": {
     "node": ">=20.3"

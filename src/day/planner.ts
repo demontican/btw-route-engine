@@ -368,6 +368,15 @@ const modeWord = (r: RouteResult) => {
   return parts.length ? parts.join("+") : "대중교통";
 };
 
+/** 한 이동에서 탈 노선을 글로: "판교에서 신분당선 → 강남에서 2호선 환승 → 홍대입구 하차". 노선 이름이 없는 구간(도보·추정)은 빼고, 탈 것이 없으면 undefined */
+function rideText(l: LegPlan): string | undefined {
+  const rides = l.route.sections.filter((s) => s.mode !== "WALK" && s.mode !== "TRANSIT_ESTIMATE" && s.routeName);
+  if (!rides.length) return undefined;
+  const parts = rides.map((s, i) => (i === 0 ? `${s.from.name}에서 ${s.routeName}` : `${s.from.name}에서 ${s.routeName} 환승`));
+  parts.push(`${rides[rides.length - 1].to.name} 하차`);
+  return `- ${l.fromName}→${l.toName}: ${parts.join(" → ")}`;
+}
+
 export function summarizeDay(p: Omit<DayPlan, "summary">): string {
   const lines: string[] = [];
   const day = `${shortDate(p.date)}(${weekdayKo(p.date)})`;
@@ -397,6 +406,8 @@ export function summarizeDay(p: Omit<DayPlan, "summary">): string {
     baseStops.forEach((b, i) => lines.push(`| ${b.name} | ${b.arrive} | ${planStops[i]?.arrive ?? "-"} | ${b.arriveBy ? `${b.arriveBy}까지` : "-"} |`));
     const legs = p.plannedLegs.map((l) => `${l.fromName}→${l.toName} ${modeWord(l.route)} ${ceil(l.route.minutes)}분`);
     lines.push("", `이동: ${legs.join(", ")}`);
+    const rides = p.plannedLegs.map(rideText).filter((x): x is string => Boolean(x));
+    if (rides.length) lines.push("", "탈 노선:", ...rides);
   }
   const cautions = p.needsConfirmation.filter((x) => !x.startsWith("경로 시간은 추정값"));
   if (cautions.length) {

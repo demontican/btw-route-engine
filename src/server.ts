@@ -267,7 +267,7 @@ export function createServer(ctx: DayContext = DEFAULT_CTX): McpServer {
         "현재 위치에서 출발해 정해진 장소들을 순서대로 들르고 마지막 장소에서 끝나는 하루 경로를 계산하고, 추가 이동 허용 시간 안에서 쿠폰 쓸 매장 경유를 넣는다. " +
         "직행과 경유를 같은 길찾기 방식으로 비교하고, 경유를 넣은 뒤 전체 일정(도착 제한·출발 시각·영업시간)을 다시 검사한다. 원래 일정이 이미 불가능하면 status: base_infeasible로 먼저 알린다. " +
         "빠진 시각·장소, 여러 곳을 가리키는 장소 이름은 status: needs_input과 질문으로 돌려준다(추측하지 않음). " +
-        "결과 summary 끝의 [지도에서 보기] 링크를 사용자에게 꼭 보여 준다. 링크는 24시간 뒤 만료된다. " +
+        "summary의 '탈 노선'(타고 내리고 환승하는 역)을 그대로 보여 준다. summary 끝에 [지도에서 보기] 링크가 있으면 사용자에게 꼭 보여 주고(24시간 뒤 만료), 없으면 지도 링크를 지어내지 않는다. " +
         "예: {\"dataset\":\"demo_day\",\"date\":\"2026-12-10\",\"departAt\":\"12:10\",\"origin\":{\"query\":\"판교역\"},\"stops\":[{\"place\":{\"query\":\"홍익대학교\"},\"label\":\"수업\",\"arriveBy\":\"13:00\",\"leaveAt\":\"15:00\"},{\"place\":{\"query\":\"강남역\"},\"label\":\"친구 약속\",\"arriveBy\":\"16:30\"}]}",
       inputSchema: z.object(PlanDayArgs),
       annotations: DAY_TOOL
